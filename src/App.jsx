@@ -4,7 +4,6 @@ import TopBar from './components/TopBar'
 import UpdateBanner from './components/UpdateBanner'
 import TouchLockOverlay from './components/TouchLockOverlay'
 import OdoModule from './modules/odo/OdoModule'
-import ExerciseBanner from './modules/odo/Exercise'
 import NativeAlarmSync from './native/NativeAlarmSync'
 import { useBackButton } from './native/useBackButton'
 import AlarmHost from './modules/odo/AlarmHost'
@@ -72,7 +71,6 @@ function Shell() {
       <StorageErrorBanner />
       <BatteryBanner battery={battery} />
       <AudioGuard />
-      <ExerciseBanner />
 
       <div className="flex min-h-0 flex-1 flex-col">
         <main ref={mainRef} className="min-h-0 flex-1 overflow-y-auto">

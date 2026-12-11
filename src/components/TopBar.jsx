@@ -1,5 +1,7 @@
 import { Lock, Sun, Moon, Wifi, WifiOff, Eye, EyeOff, CircleCheck, CircleAlert, HardDrive, TriangleAlert, BatteryLow, BatteryWarning } from 'lucide-react'
+import { GraduationCap } from 'lucide-react'
 import { useClock, fmtTime } from '../hooks/useClock'
+import { useOdo } from '../modules/odo/OdoContext'
 
 const TONE = {
   ok: 'border-ok text-ok',
@@ -54,6 +56,7 @@ export function storageChip(storage) {
 
 export default function TopBar({ theme, onToggleTheme, online, wakeLock, pwa, storage, battery, onLock }) {
   const now = useClock()
+  const exercise = !!useOdo()?.action?.exercise
   const night = theme === 'night'
   const app = appChip(pwa)
   const mem = storageChip(storage)
@@ -61,7 +64,15 @@ export default function TopBar({ theme, onToggleTheme, online, wakeLock, pwa, st
   return (
     <header className="flex items-center gap-2 border-b-2 border-line bg-bg px-2 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
       <div className="mr-auto flex items-center gap-3 pl-1">
-        <span className="rounded bg-accent px-2 py-1 text-lg font-black tracking-wide text-accent-fg">KDR</span>
+        {exercise ? (
+          // ćwiczenie: znacznik w nagłówku (tekst + ikona + przerywana ramka – nie tylko kolor), bez dodatkowego paska,
+          // żeby tablica ODO mieściła się bez przewijania (zgłoszenie użytkownika 11.12, APK 1.0.2)
+          <span data-cwiczenie role="status" className="flex items-center gap-1 rounded border-4 border-dashed border-accent px-2 py-0.5 text-lg font-black text-accent">
+            <GraduationCap size={24} /> ĆWICZENIE
+          </span>
+        ) : (
+          <span className="rounded bg-accent px-2 py-1 text-lg font-black tracking-wide text-accent-fg">ODO</span>
+        )}
         <span className="tabular text-3xl font-bold">{fmtTime(now)}</span>
       </div>
 

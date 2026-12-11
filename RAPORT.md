@@ -1,9 +1,8 @@
-# Wersja 1.0.0 – ODO jako aplikacja Android (APK)
-Status: GOTOWE DO TESTU NA TABLECIE (po dodaniu sekretu KEYSTORE_PASSWORD)
+# Wersja 1.0.2 – poprawki po pierwszym teście na tablecie
+Status: GOTOWE DO TESTU NA TABLECIE
+Rundy poprawek: 1/5 · verify: wszystko zielone (w tym nowy check_exercise 14/14)
 Co zrobiono:
-- ODO z asystent-kdr 0.4.0 wydzielone do osobnej aplikacji (bez pulpitu i tablicy dowodzenia).
-- Alarm kontroli planowany przez Androida: zgaszony ekran, inna aplikacja, zamknięte ODO, restart tabletu.
-- Przekazanie kontroli: QR (zgodny z PWA) + plik („Wyślij plikiem” / „Wczytaj z pliku”).
-Sprawdź na tablecie: instalacja APK; Ustawienia ODO → wszystkie ✓ alarmów; rota z kontrolą co 1 min → zgaś ekran → alarm;
-przekazanie QR i plikiem między dwoma tabletami w trybie samolotowym.
+- Ćwiczenie: znacznik „ĆWICZENIE” w nagłówku zamiast paska – tablica bez przewijania; koniec ćwiczenia: „Zakończ” (flaga) w pasku ODO.
+- Dolny pasek Androida nie zasłania już aplikacji.
+Sprawdź na tablecie: ćwiczenie z 3 rotami + RA w poziomie i pionie bez przewijania; dół ekranu (przyciski kart) nad paskiem Androida.
 Do decyzji: brak

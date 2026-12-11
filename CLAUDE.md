@@ -10,6 +10,8 @@
 > - Przekazanie kontroli: QR `KDR1` (zgodny z PWA) + plik tekstowy z tymi samymi kodami (Wyślij plikiem / Wczytaj z pliku).
 > - Budowa: `.github/workflows/apk.yml` → Releases `ODO-KDR.apk`. Podpis z sekretu `KEYSTORE_PASSWORD`.
 > - Wersja w `package.json` (versionName), versionCode = numer budowy GitHub Actions.
+> - **1.0.2 (11.12, zgłoszenie użytkownika z tabletu):** (1) przy ćwiczeniu ekran się przewijał → znacznik „ĆWICZENIE” w nagłówku zamiast osobnego paska, koniec ćwiczenia przyciskiem „Zakończ” w pasku ODO (test: check_exercise); (2) dolny pasek Androida zasłaniał aplikację (edge-to-edge) → bez `viewport-fit=cover`, Capacitor odsuwa WebView od pasków systemu.
+> - Instalacja 1.0.0 dała „problem z plikiem aplikacji” → 1.0.1: targetSdk 36 (Android 16) + podpis v1/v2/v3; zainstalowana poprawnie.
 > - Poniższe reguły (z asystent-kdr) obowiązują dalej tam, gdzie dotyczą ODO. Wzmianki o Pages/PWA/Service Workerze – nieaktualne tutaj.
 
 # Asystent KDR — reguły projektu (z repozytorium asystent-kdr)
