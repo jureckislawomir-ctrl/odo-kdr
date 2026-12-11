@@ -50,12 +50,16 @@ jobs:
             echo "::warning::Brak sekretu KEYSTORE_PASSWORD (Settings → Secrets and variables → Actions) – tylko próbna kompilacja, bez wydania APK."
             exit 0
           fi
+          # keytool przyjmuje tylko hasła ASCII – klucz chroni skrót SHA-256 hasła (polskie znaki w haśle są w porządku)
+          KS_PASS=$(printf %s "$KEYSTORE_PASSWORD" | sha256sum | cut -c1-64)
+          echo "::add-mask::$KS_PASS"
+          echo "KS_PASS=$KS_PASS" >> "$GITHUB_ENV"
           ENC=android/keystore/odo-kdr.jks.enc
           KS="$RUNNER_TEMP/odo.jks"
           if [ ! -f "$ENC" ]; then
             mkdir -p android/keystore
             keytool -genkeypair -keystore "$KS" -storetype PKCS12 -alias odo -keyalg RSA -keysize 4096 -validity 36500 \
-              -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" -dname "CN=ODO KDR, O=KDR, C=PL"
+              -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=ODO KDR, O=KDR, C=PL"
             openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in "$KS" -out "$ENC" -pass env:KEYSTORE_PASSWORD
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -70,9 +74,9 @@ jobs:
         working-directory: android
         env:
           VERSION_CODE: ${{ github.run_number }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ env.KS_PASS }}
           KEY_ALIAS: odo
-          KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ env.KS_PASS }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
