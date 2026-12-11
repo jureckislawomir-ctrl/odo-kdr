@@ -1,0 +1,98 @@
+"""Testy odporności (od 0.2.7; wpis ciśnień przyciskami ± od 0.2.13): szkic po odświeżeniu, dwa okna,
+zablokowana baza, pasek dźwięku. Uruchom: python3 tools/check_robust.py URL"""
+from datetime import datetime
+from e2e_common import sync_playwright, re, URL, ok, wait_ok, finish, field_value, set_pressure, set_pressures
+
+
+with sync_playwright() as p:
+    # dźwięk wymaga gestu – jak w zwykłej karcie Chrome na tablecie
+    from e2e_common import CHROME
+    b = p.chromium.launch(executable_path=CHROME, args=["--autoplay-policy=user-gesture-required"])
+    ctx = b.new_context(viewport={"width": 1280, "height": 800}, has_touch=True)
+    # atrapa Web Audio jak w Chrome na tablecie: po starcie uśpiona, budzi się tylko po geście użytkownika
+    ctx.add_init_script("""(() => { class FakeCtx { constructor() { this.state = 'suspended'; this.currentTime = 0; this.destination = {} }
+      resume() { if (navigator.userActivation && navigator.userActivation.isActive) this.state = 'running'; return Promise.resolve() }
+      createOscillator() { return { frequency: { value: 0 }, type: '', connect: (g) => g, start() {}, stop() {} } }
+      createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {} }, connect: () => ({}) } } }
+      window.AudioContext = FakeCtx; window.webkitAudioContext = FakeCtx })()""")
+    page = ctx.new_page()
+    page.clock.install(time=datetime(2026, 11, 27, 9, 0, 0))
+    page.goto(URL + "#/odo")
+    page.evaluate("indexedDB.deleteDatabase('asystent-kdr'); localStorage.clear()")
+    page.reload()
+    page.wait_for_timeout(500)
+    dlg = lambda: page.get_by_role("dialog").last
+
+    # --- 1. odświeżenie w trakcie wpisu nowej roty ---
+    page.get_by_role("button", name=re.compile("Nowa rota")).click()
+    dlg().get_by_placeholder("Ratownik 1").fill("Michał")
+    dlg().get_by_placeholder("Ratownik 2").fill("Paweł")
+    dlg().get_by_role("button", name=re.compile("Sygnalizatory")).click()
+    set_pressures(page, [310, 300])
+    page.clock.fast_forward("02:00")  # mija czas – godzina WEJŚCIA ma zostać pierwotna (9:00)
+    page.reload()
+    page.wait_for_timeout(800)
+    d = dlg()
+    txt = d.inner_text()
+    ok("Przywrócono niezapisany wpis z 09:00" in txt, "po odświeżeniu okno nowej roty wraca z informacją")
+    ok(d.get_by_placeholder("Ratownik 1").input_value() == "Michał", "imię ratownika przywrócone")
+    ok(field_value(page, 0) == 310 and field_value(page, 1) == 300, "ciśnienia przywrócone (310/300)")
+    ok("09:00" in txt and "pierwotna" in txt, "godzina WEJŚCIA pierwotna (09:00)")
+    d.get_by_role("button", name=re.compile("^WEJŚCIE")).click()
+    page.get_by_role("dialog").wait_for(state="detached")
+    ok(page.locator("article", has_text="Rota 1").get_by_text("WEJŚCIE 09:00").count() == 1, "zapisana rota ma godzinę WEJŚCIA 09:00")
+
+    # --- 2. odświeżenie w trakcie kontroli ---
+    card = page.locator("article", has_text="Rota 1")
+    card.get_by_role("button", name="KONTROLA").click()
+    set_pressure(page, 0, 200)
+    page.reload()
+    page.wait_for_timeout(800)
+    ok("Kontrola ciśnienia – Rota 1" in dlg().inner_text() and field_value(page, 0) == 200, "okno kontroli wraca po odświeżeniu z wpisanym 200")
+    set_pressure(page, 0, 120)
+    dlg().get_by_role("button", name="ZAPISZ", exact=True).click()
+    page.wait_for_timeout(300)
+    ok("Decyzja KDR – Rota 1" in dlg().inner_text(), "najniższe 120 przy WYCOFAJ 180 → decyzja KDR")
+    # --- 3. odświeżenie przy decyzji KDR ---
+    page.reload()
+    page.wait_for_timeout(800)
+    ok(page.get_by_role("dialog").count() == 1 and "Decyzja KDR – Rota 1" in dlg().inner_text(), "pytanie o decyzję KDR wraca po odświeżeniu")
+    dlg().get_by_role("button", name="WYCOFANIE ROTY").click()
+    page.wait_for_timeout(300)
+    page.reload()
+    page.wait_for_timeout(800)
+    ok(page.get_by_role("dialog").count() == 0, "po decyzji nic się nie przywraca")
+
+    # --- 4. pasek dźwięku: mały, a < 60 s przed kontrolą duży ---
+    small = page.get_by_text("Dźwięk wyłączony przez przeglądarkę").count()
+    ok(small == 1, "po odświeżeniu mały pasek dźwięku (nie czerwony)")
+    page.clock.fast_forward("04:10")  # kontrola za < 60 s
+    wait_ok(lambda: page.get_by_text("DŹWIĘK ALARMÓW WYŁĄCZONY – zbliża się kontrola").count() == 1, "< 60 s do kontroli → duży czerwony pasek", 8000)
+    page.mouse.click(640, 500)  # dowolne dotknięcie
+    wait_ok(lambda: page.get_by_text("DŹWIĘK ALARMÓW WYŁĄCZONY").count() == 0 and page.get_by_text("Dźwięk wyłączony").count() == 0, "dowolne dotknięcie włącza dźwięk – pasek znika", 8000)
+
+    # --- 5. dwa okna aplikacji ---
+    page2 = ctx.new_page()
+    page2.goto(URL + "#/pulpit")
+    wait_ok(lambda: page.get_by_text("otwarta także w innym oknie").count() == 1, "pierwsze okno ostrzega o drugim", 8000)
+    wait_ok(lambda: page2.get_by_text("otwarta także w innym oknie").count() == 1, "drugie okno ostrzega o pierwszym", 8000)
+    page2.close()
+    wait_ok(lambda: page.get_by_text("otwarta także w innym oknie").count() == 0, "po zamknięciu drugiego okna ostrzeżenie znika", 8000)
+
+    # --- 6. zablokowana baza (inne okno trzyma transakcję) ---
+    blocker = ctx.new_page()
+    blocker.goto("about:blank")
+    blocker.goto(URL + "#/pulpit")
+    blocker.wait_for_timeout(500)
+    blocker.evaluate("""() => { const end = Date.now() + 15000; const q = indexedDB.open('asystent-kdr');
+        q.onsuccess = () => { const st = q.result.transaction('events', 'readwrite').objectStore('events');
+          const keep = () => { st.get(0).onsuccess = () => { if (Date.now() < end) keep() } }; keep() } }""")
+    page.reload()
+    wait_ok(lambda: page.get_by_text("BAZA DANYCH NIE ODPOWIADA").count() == 1, "zablokowana baza → czerwony komunikat z instrukcją", 12000)
+    blocker.close()
+    page.wait_for_timeout(9000)
+    page.get_by_role("button", name="Sprawdź ponownie").dispatch_event("click")
+    wait_ok(lambda: page.get_by_text("BAZA DANYCH NIE ODPOWIADA").count() == 0, "po zamknięciu blokującego okna „Sprawdź ponownie” – komunikat znika", 8000)
+    b.close()
+
+finish()

@@ -1,0 +1,105 @@
+# Budowa aplikacji Android (APK) po każdej zmianie w gałęzi main.
+# Przed budową: test logiki ODO z wykresem WSZP i test przekazania QR – jeśli nie przejdą, APK nie powstanie.
+# Wynik: wydanie „v<wersja>” w zakładce Releases z plikiem ODO-KDR.apk
+# (stały link do najnowszej wersji: /releases/latest/download/ODO-KDR.apk).
+name: Budowa APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Test logiki ODO (wykres WSZP)
+        run: node tools/test_odo_logic.mjs
+      - name: Test przekazania kodem QR
+        run: node tools/test_handover.mjs
+      - name: Budowanie aplikacji i kopiowanie do projektu Android
+        run: npx vite build && npx cap sync android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: android-actions/setup-android@v3
+      - name: Klucz podpisu
+        # Hasło ustala właściciel repozytorium w sekrecie KEYSTORE_PASSWORD (nikt inny go nie zna).
+        # Przy pierwszej budowie klucz powstaje tutaj, a do repozytorium trafia tylko jego zaszyfrowana kopia.
+        # Ten sam klucz przy każdej wersji = aktualizacja instaluje się na poprzednią bez utraty danych.
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_PASSWORD" ]; then
+            # bez hasła tylko sprawdzamy, czy aplikacja się kompiluje – nic nie jest publikowane
+            echo "::warning::Brak sekretu KEYSTORE_PASSWORD (Settings → Secrets and variables → Actions) – tylko próbna kompilacja, bez wydania APK."
+            exit 0
+          fi
+          ENC=android/keystore/odo-kdr.jks.enc
+          KS="$RUNNER_TEMP/odo.jks"
+          if [ ! -f "$ENC" ]; then
+            mkdir -p android/keystore
+            keytool -genkeypair -keystore "$KS" -storetype PKCS12 -alias odo -keyalg RSA -keysize 4096 -validity 36500 \
+              -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" -dname "CN=ODO KDR, O=KDR, C=PL"
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in "$KS" -out "$ENC" -pass env:KEYSTORE_PASSWORD
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$ENC"
+            git commit -m "Zaszyfrowany klucz podpisu APK [skip ci]"
+            git push
+          else
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$ENC" -out "$KS" -pass env:KEYSTORE_PASSWORD
+          fi
+          echo "KEYSTORE_FILE=$KS" >> "$GITHUB_ENV"
+      - name: Budowa APK
+        working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: odo
+          KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+      - name: Nazwa pliku
+        if: env.KEYSTORE_FILE != ''
+        id: v
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          cp android/app/build/outputs/apk/release/app-release.apk ODO-KDR.apk
+          cp ODO-KDR.apk "ODO-KDR-$VER.apk"
+      - uses: actions/upload-artifact@v4
+        if: env.KEYSTORE_FILE != ''
+        with:
+          name: ODO-KDR-${{ steps.v.outputs.ver }}-${{ github.run_number }}
+          path: ODO-KDR-*.apk
+      - name: Wydanie w Releases
+        if: github.ref == 'refs/heads/main' && env.KEYSTORE_FILE != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.ver }}
+          name: ODO KDR ${{ steps.v.outputs.ver }}
+          body: |
+            Instalacja na tablecie: pobierz **ODO-KDR.apk**, otwórz plik i zezwól na instalację z tego źródła.
+            Kolejne wersje instalują się na poprzednią – dane akcji zostają.
+            Budowa nr ${{ github.run_number }} (commit ${{ github.sha }}).
+          files: |
+            ODO-KDR.apk
+            ODO-KDR-${{ steps.v.outputs.ver }}.apk
+          make_latest: true
