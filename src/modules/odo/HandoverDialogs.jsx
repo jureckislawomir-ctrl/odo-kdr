@@ -225,8 +225,15 @@ export function HandoverInDialog() {
               {busy ? 'Zapisywanie…' : 'PRZEJMIJ'}
             </Btn>
           </>
-        ) : phase === 'error' ? (
-          <Btn onClick={() => (setError(null), setProgress(null), setPhase('scan'))}>Spróbuj ponownie</Btn>
+        ) : phase === 'error' || phase === 'scan' ? (
+          <>
+            {/* zapas, gdy aparat nie łapie kodu albo nie działa – plik z „Wyślij plikiem” */}
+            <input ref={fileInput} type="file" accept=".txt,text/plain" className="hidden" data-plik-przekazania onChange={(e) => fromFile(e.target.files?.[0])} />
+            <Btn onClick={() => fileInput.current?.click()}>
+              <FileUp size={22} /> Wczytaj z pliku
+            </Btn>
+            {phase === 'error' && <Btn onClick={() => (setError(null), setProgress(null), setPhase('scan'))}>Spróbuj ponownie</Btn>}
+          </>
         ) : null
       }
     >
@@ -247,10 +254,6 @@ export function HandoverInDialog() {
               {progress ? `Zeskanowano ${progress.have.length} z ${progress.n}` : 'Szukam kodu…'}
             </p>
             {error && <p className="font-bold text-warn">{error}</p>}
-            <input ref={fileInput} type="file" accept=".txt,text/plain" className="hidden" onChange={(e) => fromFile(e.target.files?.[0])} />
-            <Btn className="self-start" onClick={() => fileInput.current?.click()}>
-              <FileUp size={22} /> Wczytaj z pliku
-            </Btn>
           </div>
         </div>
       )}

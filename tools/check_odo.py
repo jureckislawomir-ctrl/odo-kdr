@@ -11,9 +11,8 @@ with sync_playwright() as p:
     page.add_init_script("""window.__notifAsked = 0; if (window.Notification) { Notification.requestPermission = () => { window.__notifAsked++; return Promise.resolve('default'); }; }""")
     page.clock.install(time=datetime(2026, 11, 26, 12, 45, 0))
     page.goto(URL)
-    page.wait_for_function("navigator.serviceWorker && navigator.serviceWorker.ready.then(() => true)")
+    # APK: bez Service Workera – aplikacja jest w paczce instalacyjnej (offline z definicji)
     fresh_odo(page)
-    page.wait_for_function("!!navigator.serviceWorker.controller")
     page.screenshot(path=f"{OUT}/odo-empty.png")
 
     # RA przed wejściem
@@ -150,17 +149,15 @@ with sync_playwright() as p:
     wait_ok(lambda: page.get_by_text("NIEWYZNACZONA").count() == 1, "po wejściu RA przypomnienie o nowej RA")
     ok(strefa() == "6", f"po WEJŚCIU RA w strefie 6 os. (wycofująca się Rota 2 nadal w strefie) ({strefa()})")
 
-    # offline + przeładowanie: dane zostają
-    ctx.set_offline(True)
+    # przeładowanie: dane zostają (APK – pliki aplikacji lokalnie, sieć bez znaczenia)
     page.reload()
     page.wait_for_timeout(800)
     ok(card(page, "Rota 2").count() == 1 and page.locator('section[aria-label="Wyszły ze strefy"]').get_by_text("Rota 1").count() >= 1,
-       "po przeładowaniu offline roty i historia zostały")
-    ctx.set_offline(False)
+       "po przeładowaniu roty i historia zostały")
 
     page.goto(URL)
     page.wait_for_timeout(800)
-    ok(page.evaluate("location.hash") == "#/odo", "po ponownym uruchomieniu wraca do ODO")
+    ok(card(page, "Rota 2").count() == 1, "po ponownym uruchomieniu od razu tablica ODO (APK ma tylko ODO)")
 
     # dziennik
     page.get_by_role("button", name="Dziennik").click()

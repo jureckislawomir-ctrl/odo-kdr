@@ -37,7 +37,7 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-      - uses: android-actions/setup-android@v3
+      # Android SDK jest na maszynie ubuntu-latest (ANDROID_HOME); brakującą platformę Gradle pobierze sam
       - name: Klucz podpisu
         # Hasło ustala właściciel repozytorium w sekrecie KEYSTORE_PASSWORD (nikt inny go nie zna).
         # Przy pierwszej budowie klucz powstaje tutaj, a do repozytorium trafia tylko jego zaszyfrowana kopia.

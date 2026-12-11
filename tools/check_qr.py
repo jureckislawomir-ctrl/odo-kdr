@@ -48,12 +48,11 @@ def tablet_b(p, video):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(URL)
-    page.wait_for_function("navigator.serviceWorker && navigator.serviceWorker.ready.then(() => true)")
     fresh_odo(page)
     page.evaluate("localStorage.setItem('kdr.odo.settings', JSON.stringify({ reserve: 50 }))")  # B ma inną rezerwę domyślną
-    ctx.set_offline(True)  # tryb samolotowy
     page.reload()
     page.get_by_role("button", name="Nowa rota – WEJŚCIE").wait_for()
+    ctx.set_offline(True)  # tryb samolotowy (APK nie ładuje niczego z sieci)
     return b, ctx, page, errors
 
 
@@ -122,8 +121,12 @@ with sync_playwright() as p:
         print(f"     B={board(B)}")
     ok(B.locator("[data-w-strefie]").get_attribute("data-w-strefie") == "6", "B: licznik „W strefie: 6 os.”")
     ok(card(B, "Rota 1").get_attribute("data-wycofaj") == "110", "B (rezerwa domyślna 50): przejęta akcja liczy WYCOFAJ z ustawień A – rezerwa 60 → 110")
+    # APK: pliki aplikacji są lokalne – przeładowanie w przeglądarce testowej wymaga serwera, więc na chwilę „z siecią”
+    ctx_b = B.context
+    ctx_b.set_offline(False)
     B.reload()
-    wait_ok(lambda: board(B) == before, "B: po przeładowaniu w trybie samolotowym przejęte roty zostają", 8000)
+    ctx_b.set_offline(True)
+    wait_ok(lambda: board(B) == before, "B: po przeładowaniu przejęte roty zostają", 8000)
     ok(card(B, "Rota 1").get_by_text("Michał · Paweł").count() == 1, "B: ratownicy z polskimi znakami")
     B.get_by_role("button", name="Dziennik").click()
     B.get_by_text("Dziennik kontroli ODO").wait_for()
